@@ -35,7 +35,7 @@ const FASHN_API_KEY = process.env.FASHN_API_KEY;
 // 📢 0. ADMOB APP-ADS.TXT & HEALTH CHECK
 // ==========================================
 app.get('/', (req, res) => {
-  res.json({ status: 'active', service: 'FitOut AI Backend (FASHN AI)' });
+  res.json({ status: 'active', service: 'FitOut AI Backend (FASHN AI HD)' });
 });
 
 app.get('/app-ads.txt', (req, res) => {
@@ -675,7 +675,7 @@ app.post('/api/extract-image', async (req, res) => {
 });
 
 // ==========================================
-// 👗 8. UNIVERSAL CATEGORY & FASHN AI TRY-ON PIPELINE
+// 👗 8. UNIVERSAL CATEGORY & FASHN AI TRY-ON PIPELINE (HD QUALITY)
 // ==========================================
 function detectGarmentCategory(urlOrText) {
   if (!urlOrText || typeof urlOrText !== 'string' || !urlOrText.trim()) return null;
@@ -697,12 +697,10 @@ function prepareFashnImage(input) {
   if (!input || typeof input !== 'string') return input;
   const cleanInput = extractOriginalImageUrl(input).trim();
 
-  // Direct URL ya proper Data URI (data:image/...) ho toh waise hi bhejein
   if (cleanInput.startsWith('http://') || cleanInput.startsWith('https://') || cleanInput.startsWith('data:image/')) {
     return cleanInput;
   }
 
-  // Raw base64 ho toh valid data URI prefix add karein
   return `data:image/jpeg;base64,${cleanInput}`;
 }
 
@@ -723,7 +721,7 @@ async function runFashnTryOn({ modelImage, garmentImage, category }) {
 
   const startTime = Date.now();
 
-  // Step 1: FASHN AI prediction start karein (fast 'performance' mode)
+  // Step 1: FASHN AI prediction start karein (HD 'quality' mode + lossless 'png')
   const runRes = await axios.post(
     'https://api.fashn.ai/v1/run',
     {
@@ -732,13 +730,13 @@ async function runFashnTryOn({ modelImage, garmentImage, category }) {
         model_image: prepareFashnImage(modelImage),
         garment_image: prepareFashnImage(garmentImage),
         category: category || 'auto',
-        mode: 'performance',          // 6-8 seconds me fast result
+        mode: 'quality',              // Highest quality sharp details & fabric texture
         garment_photo_type: 'auto',
         moderation_level: 'permissive',
-        output_format: 'jpeg'         // PNG se chhota size, turant load hoga
+        output_format: 'png'          // Lossless HD PNG output
       }
     },
-    { headers, timeout: 25000 }
+    { headers, timeout: 30000 }
   );
 
   const predictionId = runRes.data?.id;
@@ -746,8 +744,8 @@ async function runFashnTryOn({ modelImage, garmentImage, category }) {
     throw new Error(runRes.data?.error?.message || "FASHN AI se prediction ID nahi mili.");
   }
 
-  // Step 2: Har 1.5 second me status check karein
-  const maxAttempts = 40;
+  // Step 2: Har 1.5 second me status check karein (up to 90s for quality mode)
+  const maxAttempts = 60;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     await sleep(1500);
 
@@ -763,13 +761,13 @@ async function runFashnTryOn({ modelImage, garmentImage, category }) {
       const outputUrl = Array.isArray(statusData.output) ? statusData.output[0] : statusData.output;
       if (!outputUrl) throw new Error("FASHN AI output image empty aayi.");
 
-      console.log(`⚡ FASHN AI finished in ${((Date.now() - startTime) / 1000).toFixed(1)}s`);
+      console.log(`⚡ FASHN AI HD finished in ${((Date.now() - startTime) / 1000).toFixed(1)}s`);
 
-      // Output URL ko Base64 me convert karein (purane app format ke hisab se)
       try {
-        const imgRes = await axios.get(outputUrl, { responseType: 'arraybuffer', timeout: 15000 });
+        const imgRes = await axios.get(outputUrl, { responseType: 'arraybuffer', timeout: 20000 });
+        const contentType = imgRes.headers['content-type'] || 'image/png';
         const base64Img = Buffer.from(imgRes.data, 'binary').toString('base64');
-        return `data:image/jpeg;base64,${base64Img}`;
+        return `data:${contentType};base64,${base64Img}`;
       } catch (e) {
         return outputUrl; // Fallback
       }
@@ -782,7 +780,6 @@ async function runFashnTryOn({ modelImage, garmentImage, category }) {
 
   throw new Error("AI processing timeout ho gayi. Kripya dobara try karein.");
 }
-
 
 app.post('/api/tryon', async (req, res) => {
   try {
@@ -817,7 +814,7 @@ app.post('/api/tryon', async (req, res) => {
     user.credits = Math.max(0, (user.credits || 0) - 1);
     user.usedCredits = (user.usedCredits || 0) + 1;
     await user.save();
-    console.log(`✨ FASHN AI TryOn Success! 1 Credit Deducted. Remaining: ${user.credits}, Used: ${user.usedCredits} for ${user.phone}`);
+    console.log(`✨ FASHN AI HD TryOn Success! 1 Credit Deducted. Remaining: ${user.credits}, Used: ${user.usedCredits} for ${user.phone}`);
 
     return res.json({
       success: true,
