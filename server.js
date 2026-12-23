@@ -711,7 +711,7 @@ function sleep(ms) {
 }
 
 async function runFashnTryOn({ modelImage, garmentImage, category }) {
-  const apiKey = process.env.FASHN_API_KEY || FASHN_API_KEY;
+  const apiKey = process.env.FASHN_API_KEY;
   if (!apiKey) {
     throw new Error("FASHN_API_KEY backend environment me set nahi hai.");
   }
@@ -721,7 +721,9 @@ async function runFashnTryOn({ modelImage, garmentImage, category }) {
     'Authorization': `Bearer ${apiKey}`
   };
 
-  // Step 1: FASHN AI prediction start karein
+  const startTime = Date.now();
+
+  // Step 1: FASHN AI prediction start karein (fast 'performance' mode)
   const runRes = await axios.post(
     'https://api.fashn.ai/v1/run',
     {
@@ -729,26 +731,25 @@ async function runFashnTryOn({ modelImage, garmentImage, category }) {
       inputs: {
         model_image: prepareFashnImage(modelImage),
         garment_image: prepareFashnImage(garmentImage),
-        category: category || 'auto', // 'auto' | 'tops' | 'bottoms' | 'one-pieces'
-        mode: 'balanced',             // 'performance' (~7s) | 'balanced' (~10s) | 'quality' (~19s)
+        category: category || 'auto',
+        mode: 'performance',          // 6-8 seconds me fast result
         garment_photo_type: 'auto',
         moderation_level: 'permissive',
-        output_format: 'png'
+        output_format: 'jpeg'         // PNG se chhota size, turant load hoga
       }
     },
-    { headers, timeout: 30000 }
+    { headers, timeout: 25000 }
   );
 
   const predictionId = runRes.data?.id;
   if (!predictionId) {
-    const errMsg = runRes.data?.error?.message || runRes.data?.error || "FASHN AI se prediction ID nahi mili.";
-    throw new Error(String(errMsg));
+    throw new Error(runRes.data?.error?.message || "FASHN AI se prediction ID nahi mili.");
   }
 
-  // Step 2: Status poll karein (max ~90 seconds)
-  const maxAttempts = 45;
+  // Step 2: Har 1.5 second me status check karein
+  const maxAttempts = 40;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    await sleep(2000);
+    await sleep(1500);
 
     const statusRes = await axios.get(
       `https://api.fashn.ai/v1/status/${predictionId}`,
@@ -760,20 +761,28 @@ async function runFashnTryOn({ modelImage, garmentImage, category }) {
 
     if (status === 'completed') {
       const outputUrl = Array.isArray(statusData.output) ? statusData.output[0] : statusData.output;
-      if (!outputUrl) {
-        throw new Error("FASHN AI output image empty aayi.");
+      if (!outputUrl) throw new Error("FASHN AI output image empty aayi.");
+
+      console.log(`⚡ FASHN AI finished in ${((Date.now() - startTime) / 1000).toFixed(1)}s`);
+
+      // Output URL ko Base64 me convert karein (purane app format ke hisab se)
+      try {
+        const imgRes = await axios.get(outputUrl, { responseType: 'arraybuffer', timeout: 15000 });
+        const base64Img = Buffer.from(imgRes.data, 'binary').toString('base64');
+        return `data:image/jpeg;base64,${base64Img}`;
+      } catch (e) {
+        return outputUrl; // Fallback
       }
-      return outputUrl;
     }
 
     if (status === 'failed') {
-      const failReason = statusData?.error?.message || statusData?.error?.name || "FASHN AI generation fail ho gayi.";
-      throw new Error(String(failReason));
+      throw new Error(statusData?.error?.message || "FASHN AI generation fail ho gayi.");
     }
   }
 
   throw new Error("AI processing timeout ho gayi. Kripya dobara try karein.");
 }
+
 
 app.post('/api/tryon', async (req, res) => {
   try {
