@@ -2,7 +2,6 @@ import express from 'express';
 import cors from 'cors';
 import multer from 'multer';
 import dotenv from 'dotenv';
-import { Client, handle_file } from "@gradio/client";
 import jwt from 'jsonwebtoken';
 import fs from 'fs';
 import axios from 'axios';
@@ -30,12 +29,13 @@ const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID;
 const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET;
 const RAZORPAY_WEBHOOK_SECRET = process.env.RAZORPAY_WEBHOOK_SECRET || "fitout_webhook_2026";
 const ADMOB_PUB_ID = process.env.ADMOB_PUB_ID || "pub-XXXXXXXXXXXXXXXX";
+const FASHN_API_KEY = process.env.FASHN_API_KEY;
 
 // ==========================================
 // 📢 0. ADMOB APP-ADS.TXT & HEALTH CHECK
 // ==========================================
 app.get('/', (req, res) => {
-  res.json({ status: 'active', service: 'FitOut AI Backend' });
+  res.json({ status: 'active', service: 'FitOut AI Backend (FASHN AI)' });
 });
 
 app.get('/app-ads.txt', (req, res) => {
@@ -202,10 +202,10 @@ app.post('/api/admin/add-cloth', async (req, res) => {
 
     await newCloth.save();
 
-    return res.json({ 
-      success: true, 
-      message: "Product added to catalog successfully!", 
-      item: newCloth 
+    return res.json({
+      success: true,
+      message: "Product added to catalog successfully!",
+      item: newCloth
     });
   } catch (err) {
     return res.status(500).json({ success: false, error: "Failed to add cloth to catalog." });
@@ -277,8 +277,8 @@ app.post('/api/payment/webhook', async (req, res) => {
       const creditsToAdd = amount >= 99 ? 30 : 10;
 
       if (userId && paymentId) {
-        let user = await User.findOne({ 
-          $or: [{ phone: String(userId).trim() }, { _id: mongoose.isValidObjectId(userId) ? userId : null }] 
+        let user = await User.findOne({
+          $or: [{ phone: String(userId).trim() }, { _id: mongoose.isValidObjectId(userId) ? userId : null }]
         });
 
         if (user) {
@@ -311,8 +311,8 @@ app.get('/api/payment/callback', async (req, res) => {
       const creditsToAdd = paidAmountINR >= 99 ? 30 : 10;
 
       if (isPaid && userId) {
-        let user = await User.findOne({ 
-          $or: [{ phone: String(userId).trim() }, { _id: mongoose.isValidObjectId(userId) ? userId : null }] 
+        let user = await User.findOne({
+          $or: [{ phone: String(userId).trim() }, { _id: mongoose.isValidObjectId(userId) ? userId : null }]
         });
 
         if (user) {
@@ -411,10 +411,10 @@ app.post('/api/auth/register', async (req, res) => {
       success: true,
       message: 'Aapko 1 Free Try-On Credit mil gaya hai!',
       token,
-      user: { 
-        id: newUser._id, 
-        phone: newUser.phone, 
-        name: newUser.name, 
+      user: {
+        id: newUser._id,
+        phone: newUser.phone,
+        name: newUser.name,
         credits: newUser.credits,
         usedCredits: newUser.usedCredits
       }
@@ -447,10 +447,10 @@ app.post('/api/auth/login', async (req, res) => {
     return res.json({
       success: true,
       token,
-      user: { 
-        id: user._id, 
-        phone: user.phone, 
-        name: user.name, 
+      user: {
+        id: user._id,
+        phone: user.phone,
+        name: user.name,
         credits: user.credits,
         usedCredits: user.usedCredits || 0
       }
@@ -465,8 +465,8 @@ app.get('/api/user/profile', async (req, res) => {
     const userId = req.query.userId || req.headers['x-user-id'];
     if (!userId) return res.status(400).json({ success: false, error: "User ID required" });
 
-    let user = await User.findOne({ 
-      $or: [{ phone: String(userId).trim() }, { _id: mongoose.isValidObjectId(userId) ? userId : null }] 
+    let user = await User.findOne({
+      $or: [{ phone: String(userId).trim() }, { _id: mongoose.isValidObjectId(userId) ? userId : null }]
     });
 
     if (!user) return res.status(404).json({ success: false, error: "User nahi mila" });
@@ -526,32 +526,28 @@ app.post('/api/user/reward-ad', async (req, res) => {
     const { userId } = req.body;
     if (!userId) return res.status(400).json({ success: false, message: 'User ID missing hai.' });
 
-    let user = await User.findOne({ 
-      $or: [{ phone: String(userId).trim() }, { _id: mongoose.isValidObjectId(userId) ? userId : null }] 
+    let user = await User.findOne({
+      $or: [{ phone: String(userId).trim() }, { _id: mongoose.isValidObjectId(userId) ? userId : null }]
     });
 
     if (!user) return res.status(404).json({ success: false, message: 'User nahi mila.' });
 
     const today = getTodayString();
 
-    // Naya din shuru hone par daily ad counter 0 se reset karein
     if (user.lastAdDate !== today) {
       user.dailyAdsWatched = 0;
       user.lastAdDate = today;
     }
 
-    // Daily maximum 9 ads (= 3 credits) check
     if ((user.dailyAdsWatched || 0) >= 9) {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Daily limit reached! You have already watched 9 ads (3 credits) today. Try again tomorrow.' 
+      return res.status(400).json({
+        success: false,
+        message: 'Daily limit reached! You have already watched 9 ads (3 credits) today. Try again tomorrow.'
       });
     }
 
-    // Ad count +1 karein
     user.dailyAdsWatched = (user.dailyAdsWatched || 0) + 1;
 
-    // Har 3rd ad par (3, 6, 9) +1 credit add karein
     let creditEarned = 0;
     if (user.dailyAdsWatched % 3 === 0) {
       user.credits = (user.credits || 0) + 1;
@@ -567,8 +563,8 @@ app.post('/api/user/reward-ad', async (req, res) => {
       credits: user.credits,
       usedCredits: user.usedCredits || 0,
       creditEarned,
-      message: creditEarned > 0 
-        ? `🎉 +1 Credit Added! (${user.dailyAdsWatched}/9 ads today)` 
+      message: creditEarned > 0
+        ? `🎉 +1 Credit Added! (${user.dailyAdsWatched}/9 ads today)`
         : `📺 Ad ${user.dailyAdsWatched % 3}/3 watched!`
     });
   } catch (err) {
@@ -679,7 +675,7 @@ app.post('/api/extract-image', async (req, res) => {
 });
 
 // ==========================================
-// 👗 8. UNIVERSAL CATEGORY & TRY-ON PIPELINE
+// 👗 8. UNIVERSAL CATEGORY & FASHN AI TRY-ON PIPELINE
 // ==========================================
 function detectGarmentCategory(urlOrText) {
   if (!urlOrText || typeof urlOrText !== 'string' || !urlOrText.trim()) return null;
@@ -697,46 +693,97 @@ function detectGarmentCategory(urlOrText) {
   return null;
 }
 
-function getImageAspectRatio(base64Str) {
-  try {
-    if (!base64Str || typeof base64Str !== 'string') return 1.0;
-    const clean = base64Str.includes(';base64,') ? base64Str.split(';base64,')[1] : base64Str;
-    const buffer = Buffer.from(clean.slice(0, 4000), 'base64');
-    if (buffer[0] === 0x89 && buffer[1] === 0x50) return buffer.readUInt32BE(20) / buffer.readUInt32BE(16);
-    return 1.0;
-  } catch (e) { return 1.0; }
-}
+function prepareFashnImage(input) {
+  if (!input || typeof input !== 'string') return input;
+  const cleanInput = extractOriginalImageUrl(input).trim();
 
-async function convertOutputToBase64(rawOutput) {
-  try {
-    const fileUrl = rawOutput?.url || (typeof rawOutput === 'string' && rawOutput.startsWith('http') ? rawOutput : null);
-    if (fileUrl) {
-      const headers = process.env.HF_TOKEN ? { Authorization: `Bearer ${process.env.HF_TOKEN}` } : {};
-      const response = await fetch(fileUrl, { headers });
-      const arrayBuffer = await response.arrayBuffer();
-      return `data:image/png;base64,${Buffer.from(arrayBuffer).toString('base64')}`;
-    }
-    return null;
-  } catch (err) { return null; }
-}
-
-function prepareGradioFile(input) {
-  if (typeof input === 'string') {
-    const cleanInput = extractOriginalImageUrl(input);
-    if (cleanInput.startsWith('http')) return handle_file(cleanInput);
-    const clean = cleanInput.includes(';base64,') ? cleanInput.split(';base64,')[1] : cleanInput;
-    return handle_file(Buffer.from(clean, 'base64'));
+  // Direct URL ya proper Data URI (data:image/...) ho toh waise hi bhejein
+  if (cleanInput.startsWith('http://') || cleanInput.startsWith('https://') || cleanInput.startsWith('data:image/')) {
+    return cleanInput;
   }
-  return handle_file(input);
+
+  // Raw base64 ho toh valid data URI prefix add karein
+  return `data:image/jpeg;base64,${cleanInput}`;
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function runFashnTryOn({ modelImage, garmentImage, category }) {
+  const apiKey = process.env.FASHN_API_KEY || FASHN_API_KEY;
+  if (!apiKey) {
+    throw new Error("FASHN_API_KEY backend environment me set nahi hai.");
+  }
+
+  const headers = {
+    'Content-Type': 'application/json',
+    'Authorization': `Bearer ${apiKey}`
+  };
+
+  // Step 1: FASHN AI prediction start karein
+  const runRes = await axios.post(
+    'https://api.fashn.ai/v1/run',
+    {
+      model_name: 'tryon-v1.6',
+      inputs: {
+        model_image: prepareFashnImage(modelImage),
+        garment_image: prepareFashnImage(garmentImage),
+        category: category || 'auto', // 'auto' | 'tops' | 'bottoms' | 'one-pieces'
+        mode: 'balanced',             // 'performance' (~7s) | 'balanced' (~10s) | 'quality' (~19s)
+        garment_photo_type: 'auto',
+        moderation_level: 'permissive',
+        output_format: 'png'
+      }
+    },
+    { headers, timeout: 30000 }
+  );
+
+  const predictionId = runRes.data?.id;
+  if (!predictionId) {
+    const errMsg = runRes.data?.error?.message || runRes.data?.error || "FASHN AI se prediction ID nahi mili.";
+    throw new Error(String(errMsg));
+  }
+
+  // Step 2: Status poll karein (max ~90 seconds)
+  const maxAttempts = 45;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    await sleep(2000);
+
+    const statusRes = await axios.get(
+      `https://api.fashn.ai/v1/status/${predictionId}`,
+      { headers, timeout: 15000 }
+    );
+
+    const statusData = statusRes.data;
+    const status = statusData?.status;
+
+    if (status === 'completed') {
+      const outputUrl = Array.isArray(statusData.output) ? statusData.output[0] : statusData.output;
+      if (!outputUrl) {
+        throw new Error("FASHN AI output image empty aayi.");
+      }
+      return outputUrl;
+    }
+
+    if (status === 'failed') {
+      const failReason = statusData?.error?.message || statusData?.error?.name || "FASHN AI generation fail ho gayi.";
+      throw new Error(String(failReason));
+    }
+  }
+
+  throw new Error("AI processing timeout ho gayi. Kripya dobara try karein.");
 }
 
 app.post('/api/tryon', async (req, res) => {
   try {
     const { personImage, clothingImage, clothingLink, category, userId } = req.body;
-    if (!personImage || !clothingImage) return res.status(400).json({ success: false, error: "Photos missing hain" });
+    if (!personImage || !clothingImage) {
+      return res.status(400).json({ success: false, error: "Photos missing hain" });
+    }
 
-    let user = await User.findOne({ 
-      $or: [{ phone: String(userId).trim() }, { _id: mongoose.isValidObjectId(userId) ? userId : null }] 
+    let user = await User.findOne({
+      $or: [{ phone: String(userId).trim() }, { _id: mongoose.isValidObjectId(userId) ? userId : null }]
     });
 
     if (!user || (user.credits || 0) < 1) {
@@ -746,40 +793,22 @@ app.post('/api/tryon', async (req, res) => {
       });
     }
 
-    const ratio = getImageAspectRatio(clothingImage);
+    const allowedCategories = ['tops', 'bottoms', 'one-pieces', 'auto'];
     const detectedCategory = detectGarmentCategory(clothingLink || "");
-    let finalCategory = category || detectedCategory || (ratio >= 1.35 ? 'one-pieces' : 'tops');
+    const rawCategory = category || detectedCategory || 'auto';
+    const finalCategory = allowedCategories.includes(rawCategory) ? rawCategory : 'auto';
 
-    let targetPrompt = finalCategory === 'one-pieces' 
-      ? "A realistic full length one-piece saree, dress, kurti, gown, full body outfit"
-      : "A neat waist-length upper body shirt, top, t-shirt, short kurta outfit";
-
-    const hfClient = await Client.connect("premcreative7/IDM-VTON", {
-      hf_token: process.env.HF_TOKEN,
-      token: process.env.HF_TOKEN
+    const finalResultUrl = await runFashnTryOn({
+      modelImage: personImage,
+      garmentImage: clothingImage,
+      category: finalCategory
     });
 
-    const result = await hfClient.predict("/tryon", [
-      { background: prepareGradioFile(personImage), layers: [], composite: null },
-      prepareGradioFile(clothingImage),
-      targetPrompt,
-      true,
-      false,
-      30,
-      42
-    ]);
-
-    const finalResultUrl = await convertOutputToBase64(result.data?.[0]);
-
-    if (!finalResultUrl) {
-      throw new Error("AI output generate nahi ho paya. Credit safe hai.");
-    }
-
-    // Credit deduct aur usedCredits update karein
+    // Credit sirf tabhi deduct hoga jab image successfully generate ho jaye
     user.credits = Math.max(0, (user.credits || 0) - 1);
     user.usedCredits = (user.usedCredits || 0) + 1;
     await user.save();
-    console.log(`✨ AI TryOn Success! 1 Credit Deducted. Remaining: ${user.credits}, Used: ${user.usedCredits} for ${user.phone}`);
+    console.log(`✨ FASHN AI TryOn Success! 1 Credit Deducted. Remaining: ${user.credits}, Used: ${user.usedCredits} for ${user.phone}`);
 
     return res.json({
       success: true,
@@ -790,8 +819,12 @@ app.post('/api/tryon', async (req, res) => {
     });
 
   } catch (error) {
-    console.error("TryOn Error (No credit cut):", error.message);
-    return res.status(500).json({ success: false, error: error.message || "AI processing fail ho gayi, credit nahi kata." });
+    const apiErr = error.response?.data?.error?.message || error.response?.data?.detail || error.message;
+    console.error("FASHN TryOn Error (No credit cut):", apiErr);
+    return res.status(500).json({
+      success: false,
+      error: apiErr || "AI processing fail ho gayi, credit nahi kata."
+    });
   }
 });
 
